@@ -48,7 +48,7 @@
 - [x] **v1 频率限流**：限流默认 fail-open 修复 + 可信代理头开关（d2a51f4）；**per-key 滑窗已补**（U6，commit 6f48522：authenticateExternalApiRequest 以 apiKey.id 复用 ai 桶）。残留(低)：复用 ai 桶且超限映射 401 非 429，如需独立阈值/语义码后续在 rate-limit 增 externalKey 类型。
 - [x] **generations 存储对象鉴权���S-L7，已修复）**：签名 URL 方案（HMAC-SHA256 over bucket/key/expiry，用 BETTER_AUTH_SECRET 签名，1h 有效期）。avatars 保持公开，generations 须 ?sig=&exp= 参数。所有出口（operations.ts/service.ts/v1 handlers）已改为生成签名 URL。单测覆盖签名/验签/过期/篡改。
 - [x] **SSRF DNS 重绑定（已修复主路��）**：`packages/shared/src/security/dns-pin.ts` 实现无条件 node:http/https DNS pin（不依赖 globalThis.fetch 比较）。`fetchPublicImage`/`fetchPublicCallback` 已改用 `fetchWithDnsPin`。测试 mock dns-pin 模块。
-  - [ ] **残留裸 fetch（对抗复核发现）**：`operations.ts toImageBuffer`（L291）和 `images.ts getImageBase64`（L158）直接 fetch 上游返回的 imageUrl 无 SSRF 防护——恶意自定义后端可返回内网 URL。需改为 fetchWithDnsPin 或 fetchPublicImage。
+  - [x] **残留裸 fetch（已修复）**：`operations.ts toImageBuffer` 与 `images.ts getImageBase64` 已改走 `fetchPublicImageBytes` / `fetchPublicImage` 安全下载路径，复用 DNS pin、逐跳重定向复检与正文大小上限；外接 API base64 路径保留仅对第一方转发 Authorization 的行为，并新增单测覆盖第三方不带凭证、同源带凭证与超限失败。
 - [x] **Creem 金额纯函数抽离（S-M11 已完成）**：`packages/shared/src/payment/creem-amount.ts` 导出 3 个纯函数 + 369 行��测覆盖（标准/零小数/三小数币种、金额匹配/不匹配、enforce/detect-only、边界值）。route.ts 已改为 import。
   - [ ] **启用硬拒前置**：软门闩默认仍仅告警（`CREEM_WEBHOOK_ENFORCE_AMOUNT` 可开启硬拒），须运维对齐 Creem 产品价目确认 `order.amount` 单位（minor units 假设待验证）和实际币种（CNY vs USD）。
 

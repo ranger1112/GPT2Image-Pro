@@ -31,6 +31,7 @@ export class SafeImageFetchError extends Error {
 }
 
 const MAX_REDIRECTS = 3;
+const DEFAULT_PUBLIC_IMAGE_MAX_BYTES = 200 * 1024 * 1024;
 
 /**
  * 拉取图片时对临时性失败（429 限流 / 5xx）的重试上限与退避基准。
@@ -328,4 +329,48 @@ export async function fetchPublicImage(
   }
 
   throw new SafeImageFetchError("Too many redirects while loading image.");
+}
+
+/**
+ * 安全下载公网图片并返回字节。
+ *
+ * WHY: 多个响应转换路径需要把上游返回的 imageUrl 回源为 Buffer / base64。
+ * 这些 URL 可由用户自定义后端或第三方上游间接控制，不能使用裸 fetch，
+ * 否则公网 URL 可经 DNS 重绑定或重定向变成内网请求。此函数统一复用
+ * fetchPublicImage 的 DNS pin + 逐跳复检，并在读 body 时加累计字节上限。
+ *
+ * @param rawUrl 待下载的公网 http(s) 图片 URL
+ * @param init 可选请求头、取消信号、大小上限与错误前缀
+ * @returns 图片响应正文 Buffer
+ * @throws SafeImageFetchError 目标非公网、重定向非法、响应失败或正文过大
+ */
+export async function fetchPublicImageBytes(
+  rawUrl: string,
+  init: {
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+    maxBytes?: number;
+    errorPrefix?: string;
+  } = {}
+): Promise<Buffer> {
+  const response = await fetchPublicImage(rawUrl, {
+    headers: init.headers,
+    signal: init.signal,
+  });
+  const errorPrefix = init.errorPrefix ?? "Failed to load image";
+
+  if (!response.ok) {
+    throw new SafeImageFetchError(
+      `${errorPrefix}: ${response.status}`,
+      response.status
+    );
+  }
+
+  return readResponseBytesWithLimit(
+    response,
+    init.maxBytes ?? DEFAULT_PUBLIC_IMAGE_MAX_BYTES,
+    () => {
+      throw new SafeImageFetchError("Image response is too large.", 413);
+    }
+  );
 }

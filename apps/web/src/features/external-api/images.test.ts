@@ -22,8 +22,16 @@ const storageMocks = vi.hoisted(() => {
   return { getObjectMock, getStorageProviderMock };
 });
 
+const safeImageFetchMocks = vi.hoisted(() => ({
+  fetchPublicImageBytesMock: vi.fn(),
+}));
+
 vi.mock("@repo/shared/storage/providers", () => ({
   getStorageProvider: storageMocks.getStorageProviderMock,
+}));
+
+vi.mock("./safe-image-fetch", () => ({
+  fetchPublicImageBytes: safeImageFetchMocks.fetchPublicImageBytesMock,
 }));
 
 async function readFirstChunk(response: Response) {
@@ -37,6 +45,7 @@ async function readFirstChunk(response: Response) {
 beforeEach(() => {
   storageMocks.getObjectMock.mockReset();
   storageMocks.getStorageProviderMock.mockClear();
+  safeImageFetchMocks.fetchPublicImageBytesMock.mockReset();
   vi.unstubAllGlobals();
   vi.stubEnv("BETTER_AUTH_SECRET", "test-storage-signing-secret");
 });
@@ -287,9 +296,10 @@ describe("external image base64 loading", () => {
     );
   });
 
-  it("does not forward external API authorization when fetching remote image URLs", async () => {
-    const fetchMock = vi.fn(async () => new Response("remote-image"));
-    vi.stubGlobal("fetch", fetchMock);
+  it("uses SSRF-safe download without forwarding authorization for remote image URLs", async () => {
+    safeImageFetchMocks.fetchPublicImageBytesMock.mockResolvedValue(
+      Buffer.from("remote-image")
+    );
     const request = new Request("https://example.com/v1/images/generations", {
       headers: { Authorization: "Bearer external-key" },
     });
@@ -298,7 +308,66 @@ describe("external image base64 loading", () => {
       getImageBase64(request, "https://cdn.example.test/out.png")
     ).resolves.toBe(Buffer.from("remote-image").toString("base64"));
 
-    expect(fetchMock).toHaveBeenCalledWith("https://cdn.example.test/out.png");
+    expect(safeImageFetchMocks.fetchPublicImageBytesMock).toHaveBeenCalledWith(
+      "https://cdn.example.test/out.png",
+      { errorPrefix: "Failed to load generated image" }
+    );
+  });
+
+  it("treats protocol-relative remote URLs as third-party downloads", async () => {
+    safeImageFetchMocks.fetchPublicImageBytesMock.mockResolvedValue(
+      Buffer.from("protocol-relative-image")
+    );
+    const request = new Request("https://example.com/v1/images/generations", {
+      headers: { Authorization: "Bearer external-key" },
+    });
+
+    await expect(
+      getImageBase64(request, "//cdn.example.test/out.png")
+    ).resolves.toBe(Buffer.from("protocol-relative-image").toString("base64"));
+
+    expect(safeImageFetchMocks.fetchPublicImageBytesMock).toHaveBeenCalledWith(
+      "https://cdn.example.test/out.png",
+      { errorPrefix: "Failed to load generated image" }
+    );
+  });
+
+  it("treats mixed-case remote schemes as third-party downloads", async () => {
+    safeImageFetchMocks.fetchPublicImageBytesMock.mockResolvedValue(
+      Buffer.from("mixed-case-scheme-image")
+    );
+    const request = new Request("https://example.com/v1/images/generations", {
+      headers: { Authorization: "Bearer external-key" },
+    });
+
+    await expect(
+      getImageBase64(request, "HTTPS://cdn.example.test/out.png")
+    ).resolves.toBe(
+      Buffer.from("mixed-case-scheme-image").toString("base64")
+    );
+
+    expect(safeImageFetchMocks.fetchPublicImageBytesMock).toHaveBeenCalledWith(
+      "https://cdn.example.test/out.png",
+      { errorPrefix: "Failed to load generated image" }
+    );
+  });
+
+  it("forwards authorization only for same-origin non-storage image URLs", async () => {
+    const fetchMock = vi.fn(async () => new Response("first-party-image"));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new Request("https://example.com/v1/images/generations", {
+      headers: { Authorization: "Bearer external-key" },
+    });
+
+    await expect(
+      getImageBase64(request, "https://example.com/rendered/image.png")
+    ).resolves.toBe(Buffer.from("first-party-image").toString("base64"));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://example.com/rendered/image.png",
+      { headers: { Authorization: "Bearer external-key" } }
+    );
+    expect(safeImageFetchMocks.fetchPublicImageBytesMock).not.toHaveBeenCalled();
   });
 });
 

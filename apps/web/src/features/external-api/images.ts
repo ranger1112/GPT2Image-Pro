@@ -6,6 +6,7 @@ import {
 import type { ImageGenerationOperationResult } from "@/features/image-generation/operations";
 import { isContentSafetyRejection } from "@/features/image-generation/sla-classification";
 import type { GeneratedImageOutput } from "@/features/image-generation/types";
+import { fetchPublicImageBytes } from "./safe-image-fetch";
 
 type OpenAIImageData = {
   url?: string;
@@ -88,28 +89,26 @@ export async function getImageBase64(request: Request, imageUrl?: string) {
     return Buffer.from(data).toString("base64");
   }
 
-  const isAbsolute =
-    imageUrl.startsWith("http://") || imageUrl.startsWith("https://");
-  const url = isAbsolute
-    ? imageUrl
-    : new URL(imageUrl, getRequestBaseUrl(request)).toString();
+  const requestBaseUrl = getRequestBaseUrl(request);
+  const parsedUrl = new URL(imageUrl, requestBaseUrl);
+  const url = parsedUrl.toString();
 
   // 仅在目标为第一方（相对路径或我方 origin）时转发客户端 Authorization。
   // 纯中转模式下 imageUrl 可能是上游第三方 URL，绝不能把用户的 bearer token 外发。
-  let firstParty = !isAbsolute;
-  if (isAbsolute) {
-    try {
-      firstParty =
-        new URL(url).origin === new URL(getRequestBaseUrl(request)).origin;
-    } catch {
-      firstParty = false;
-    }
-  }
+  // WHY: 不能用 startsWith("http") 判定绝对 URL。协议相对 URL（//host/x）
+  // 或大小写 scheme（HTTPS://host/x）都会让字符串形态与真实 origin 脱钩。
+  // 先用 URL 标准解析，再比较 origin，才能保证 Authorization 只发给同源。
+  const firstParty = parsedUrl.origin === new URL(requestBaseUrl).origin;
   const authorization = firstParty
     ? request.headers.get("authorization")
     : null;
-  // 仅在需要转发授权时附带 headers；否则用单参 fetch(url)，
-  // 避免向上游第三方传出任何（哪怕是 undefined 的）请求头。
+  if (!firstParty) {
+    const buffer = await fetchPublicImageBytes(url, {
+      errorPrefix: "Failed to load generated image",
+    });
+    return buffer.toString("base64");
+  }
+
   const response = authorization
     ? await fetch(url, { headers: { Authorization: authorization } })
     : await fetch(url);

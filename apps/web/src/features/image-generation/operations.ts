@@ -37,6 +37,7 @@ import {
   reserveExternalApiKeyCredits,
   refundExternalApiKeyCredits,
 } from "@/features/external-api/quota";
+import { fetchPublicImageBytes } from "@/features/external-api/safe-image-fetch";
 import {
   buildGenerationBillingPolicy,
   getImageSuccessTargetCredits,
@@ -328,12 +329,9 @@ async function toImageBuffer(result: {
     throw new Error("Missing image data");
   }
 
-  const response = await fetch(result.imageUrl);
-  if (!response.ok) {
-    throw new Error(`Failed to download image: ${response.status}`);
-  }
-
-  return Buffer.from(await response.arrayBuffer());
+  return await fetchPublicImageBytes(result.imageUrl, {
+    errorPrefix: "Failed to download image",
+  });
 }
 
 function stripTrailingSlash(value: string) {
