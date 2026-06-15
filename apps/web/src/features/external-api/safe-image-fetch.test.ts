@@ -16,6 +16,7 @@ import {
   assertPublicImageUrl,
   fetchPublicCallback,
   fetchPublicImage,
+  fetchPublicImageBytes,
   readResponseBytesWithLimit,
   SafeImageFetchError,
 } from "./safe-image-fetch";
@@ -135,6 +136,51 @@ describe("fetchPublicImage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("fetchPublicImageBytes", () => {
+  it("returns bytes through the DNS-pinned public image fetch path", async () => {
+    mockFetchWithDnsPin.mockResolvedValueOnce(
+      new Response("safe-image", { status: 200 })
+    );
+
+    const buffer = await fetchPublicImageBytes("https://1.1.1.1/image.png");
+
+    expect(buffer.toString()).toBe("safe-image");
+    expect(mockFetchWithDnsPin).toHaveBeenCalledWith(
+      "https://1.1.1.1/image.png",
+      expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("maps non-OK responses to a caller-specific failure message", async () => {
+    mockFetchWithDnsPin.mockResolvedValue(
+      new Response("not found", { status: 404 })
+    );
+
+    const error = await fetchPublicImageBytes(
+      "https://1.1.1.1/missing.png",
+      {
+        errorPrefix: "Failed to download image",
+      }
+    ).catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(SafeImageFetchError);
+    expect(error).toMatchObject({
+      message: "Failed to download image: 404",
+      status: 404,
+    });
+  });
+
+  it("rejects responses that exceed the configured byte limit", async () => {
+    mockFetchWithDnsPin.mockResolvedValueOnce(
+      new Response("too-large", { status: 200 })
+    );
+
+    await expect(
+      fetchPublicImageBytes("https://1.1.1.1/large.png", { maxBytes: 4 })
+    ).rejects.toBeInstanceOf(SafeImageFetchError);
   });
 });
 
