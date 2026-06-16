@@ -74,3 +74,7 @@ nul
 
 # deploy artifacts
 deploy.tgz
+
+# local Codex and OMX runtime config
+.codex/
+.omx/
