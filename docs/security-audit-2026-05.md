@@ -29,8 +29,8 @@
 | A16 | LOW/MED | `logger/index.ts` / `bootstrap-super-admin.ts:48` | Pino 无 redact；超管引导密码打到 stdout 日志 | 加 redact；日志只记路径不记密码 |
 
 ## B. 误报（审计纠正）
-- **epay_order 迁移缺失**：实为读错目录。Live 迁移在 `packages/database/drizzle/0012_epay_order.sql`，存在。根 `drizzle/` 是死的 legacy 目录（root `drizzle.config.ts` 指向死的 `./src/db/schema.ts`）。
-- **根 `src/` 树**：不在 pnpm workspace，`turbo build` 不构建，未部署 = 死代码。其中重复的漏洞副本不影响生产，但建议整体删除以减小混淆与攻击面。
+- **epay_order 迁移缺失**：实为读错目录。Live 迁移在 `packages/database/drizzle/0012_epay_order.sql`，存在。根 `drizzle/` 是死的 legacy 目录，已在 issue #1 legacy 根清理中删除。
+- **根 `src/` 树**：不在 pnpm workspace，`turbo build` 不构建，未部署 = 死代码。重复的漏洞副本不影响生产，已在 issue #1 legacy 根清理中整体删除以减小混淆与攻击面。
 
 ## C. 运维层补救（**用户必须手动执行，代码无法修复**）
 

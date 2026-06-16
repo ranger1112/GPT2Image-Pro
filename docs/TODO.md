@@ -44,6 +44,7 @@
 
 ## 仍存在的代码层问题（待办）
 
+- [x] **根 legacy 单体树清理（issue #1 P0/P1）**：删除不参与 pnpm workspace / Docker / CI 的根 `src/`、根 `public/`、根单体 Next/Vitest/Fumadocs/Shadcn/PostCSS/TypeScript/Drizzle 配置、根 `drizzle/` 旧迁移树与旧 `deploy-build.bat`。真实应用入口保留为 `apps/web`，真实迁移入口保留为 `packages/database/drizzle/`，共享 TS 配置保留 `tsconfig.base.json`。清理计划见 `docs/plan/2026-06-16-legacy-root-cleanup.md`。
 - [x] **成本放大（已修复）**：`quality`/`thinking` 参数已加积分倍率（quality: low=0.5x/high=1.5x; thinking: medium=1.3x/high=1.6x），operations.ts 4 处扣费调用已传入参数。`/v1/chat/completions` 纯文本按固定 1 积分/轮仍为独立定价（不在此修）。
 - [x] **v1 频率限流**：限流默认 fail-open 修复 + 可信代理头开关（d2a51f4）；**per-key 滑窗已补**（U6，commit 6f48522：authenticateExternalApiRequest 以 apiKey.id 复用 ai 桶）。残留(低)：复用 ai 桶且超限映射 401 非 429，如需独立阈值/语义码后续在 rate-limit 增 externalKey 类型。
 - [x] **generations 存储对象鉴权���S-L7，已修复）**：签名 URL 方案（HMAC-SHA256 over bucket/key/expiry，用 BETTER_AUTH_SECRET 签名，1h 有效期）。avatars 保持公开，generations 须 ?sig=&exp= 参数。所有出口（operations.ts/service.ts/v1 handlers）已改为生成签名 URL。单测覆盖签名/验签/过期/篡改。
