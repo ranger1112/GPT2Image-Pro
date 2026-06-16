@@ -17,6 +17,7 @@
   - [ ] **后续清理（override 仍需保留）**：kysely 0.28.17 override 仍在生效兜底（better-auth 1.6 的 kysely-adapter 仍从根导入）。待上游 `@better-auth/kysely-adapter` 改从 `kysely/migration` 导入（真正兼容 0.29）后，移除该 override。
 - [ ] **（可选）docker-build 设为必需**：当前 `docker-build` 在 PR 上运行但未列为 required（保 PR 迭代速度）。如需强制可加入 required checks。
 - [ ] **（可选）全仓格式化**：历史代码未全量 biome 格式化，故 `lint` 门禁用 `biome lint`（仅 lint、不查格式）。若做一次性 `biome format --write` 全仓重排（大 diff），可将门禁升级为含格式的 `biome ci`。
+- [x] **workspace package lint scripts（issue #1 P1）**：`packages/shared`、`packages/database`、`packages/ui` 已补 `lint` script，根 `devDependencies` 声明 `@biomejs/biome`，避免 package lint 隐式依赖 `apps/web` 的私有 devDependency。当前仍保留 PR changed-files 策略，不一次性引爆历史全仓 lint 债。
 - [ ] **（可选）修复存量 lint**：`biome lint` 全仓有 38 errors / 299 warnings 历史债（不阻塞改动文件门禁），可逐步清理；其中 `system-settings-panel.tsx` 有 3 处 `noLabelWithoutControl`（a11y）。
 
 ## Issue 修复（已落地 dev，待 UI 实测）
